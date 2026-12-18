@@ -1,7 +1,8 @@
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from app.database import init_db
+from app.database import init_db, SessionLocal
+from app.models import FileRecord
 from app.websocket import manager
 from app.api import events, alerts, users, files, dashboard, exceptions
 
@@ -27,6 +28,35 @@ app.add_middleware(
 @app.on_event("startup")
 def startup():
     init_db()
+
+    db = SessionLocal()
+    try:
+        sample_files = [
+            ("Employee_Salary.xlsx", "CONFIDENTIAL", "HR"),
+            ("Customer_Records.csv", "RESTRICTED", "Sales"),
+            ("Financial_Report.pdf", "CONFIDENTIAL", "Finance"),
+            ("Company_Policy.docx", "INTERNAL", "Admin"),
+            ("Public_Announcement.pdf", "PUBLIC", "Marketing"),
+        ]
+
+        for name, classification, department in sample_files:
+            exists = db.query(FileRecord).filter_by(name=name).first()
+
+            if not exists:
+                db.add(FileRecord(
+                    name=name,
+                    classification=classification,
+                    owner_department=department
+                ))
+
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
 
 @app.get("/")
 def root():
